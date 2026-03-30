@@ -28,12 +28,33 @@ An evaluation tool that determines if a user request is "High Intelligence" (Clo
 - **Local Tasks:** RegEx generation, unit test boilerplate, docstring generation, JSON formatting, summarization.
 - **Cloud Tasks:** Architectural reasoning, multi-file refactoring, complex bug hunting.
 
+#### Routing Mechanism (Hybrid Approach)
+1. **Keyword Matching (Fast Path):** Scan task description for local-task phrases ("generate regex", "write docstring", "format JSON", "summarize"). High-confidence match → recommend local immediately.
+2. **Content Heuristics:** Analyze input size, file count, presence of architectural keywords ("refactor", "design", "architecture"). Small/simple inputs lean local.
+3. **LLM Fallback:** If rules are inconclusive, invoke local model to classify. Return recommendation with lower confidence score.
+
 ### C. The "Context Refiner"
 Compresses large local files into semantic summaries to fit within the Cloud Agent's context window more efficiently.
 
 ---
 
 ## 4. MCP Tool Definitions (Zod Schemas)
+
+### `tool: complexity_route`
+Evaluates task complexity and recommends local vs cloud execution.
+```typescript
+const ComplexityRouteSchema = z.object({
+  task_description: z.string().describe("What the user wants to accomplish"),
+  input_preview: z.string().optional().describe("First ~500 chars of input for heuristic analysis")
+});
+
+// Response type
+type ComplexityRouteResponse = {
+  recommendation: "local" | "cloud";
+  confidence: number;  // 0.0 - 1.0
+  reasoning: string;   // Explanation for the routing decision
+};
+```
 
 ### `tool: local_utility_exec`
 Executes low-level coding tasks locally to save cloud tokens.
