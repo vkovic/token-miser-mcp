@@ -35,6 +35,8 @@ An evaluation tool that determines if a user request is "High Intelligence" (Clo
 
 ### C. The "Context Refiner"
 Compresses large local files into semantic summaries to fit within the Cloud Agent's context window more efficiently.
+- **Strategy:** LLM-based summarization via local model.
+- **Use Case:** Before sending large codebases or documentation to cloud, compress to essential structure and semantics.
 
 ---
 
@@ -75,6 +77,18 @@ const PrivacyScrubSchema = z.object({
 });
 ```
 
+### `tool: context_refine`
+Compresses large content into semantic summaries for efficient cloud context usage.
+```typescript
+const ContextRefineSchema = z.object({
+  content: z.string().describe("The large text/code to compress"),
+  focus: z.string().optional().describe("What aspects to prioritize in the summary (e.g., 'API signatures', 'data flow')"),
+  model_preference: z.enum(["llama3.2", "codellama", "mistral"]).default("llama3.2")
+});
+
+// Returns: string (the semantic summary)
+```
+
 ---
 
 ## 5. Implementation Requirements (macOS)
@@ -84,7 +98,7 @@ const PrivacyScrubSchema = z.object({
 - **Pathing:** MCP config must be compatible with `~/Library/Application Support/Claude/claude_desktop_config.json`.
 
 ### Error Handling & Resilience
-- **Model Fallback:** If a specific local model fails, the system must fallback to a generic `llama3` instance.
+- **Model Fallback:** If a specific local model fails, the system must fallback to `llama3.2` (the default model).
 - **Async Concurrency:** Use `AbortController` for local LLM requests to ensure that if the Cloud Agent cancels a tool call, the local process is terminated immediately.
 - **Streaming:** Implement internal streaming for local responses to minimize "Time to First Token" (TTFT) in the IDE.
 
