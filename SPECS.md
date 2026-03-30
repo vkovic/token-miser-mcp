@@ -20,7 +20,9 @@
 ### A. The "Privacy Shield" Filter
 A local pre-processing tool that identifies and redacts PII (Personally Identifiable Information) and Secrets.
 - **Input:** Raw code or text.
-- **Internal Logic:** Executes a 1-shot prompt against a local model (e.g., `llama3.2`) to identify patterns (API Keys, JWTs, emails, IPs).
+- **Internal Logic (Two-Phase):**
+  1. **Regex Pre-scan:** Pattern-based detection for known formats (AWS keys, JWTs, GitHub tokens, emails, IPs, credit cards).
+  2. **LLM Fuzzy Scan:** Local model identifies context-dependent secrets the regex missed (custom API keys, hardcoded passwords in variable assignments).
 - **Output:** Redacted string where sensitive data is replaced by placeholders like `[REDACTED_SECRET_n]`.
 
 ### B. The "Complexity Router"
@@ -77,6 +79,13 @@ const PrivacyScrubSchema = z.object({
 });
 ```
 
+**Mode behavior:**
+- **Normal mode:** Redacts definite secrets (API keys, JWTs, emails, IPs, credit cards).
+- **Aggressive mode:** Also redacts ambiguous patterns:
+  - UUIDs and hashes (MD5, SHA)
+  - Internal IPs/URLs (10.x, 192.168.x, localhost, internal domains)
+  - Base64-encoded strings
+
 ### `tool: context_refine`
 Compresses large content into semantic summaries for efficient cloud context usage.
 ```typescript
@@ -100,11 +109,10 @@ const ContextRefineSchema = z.object({
 ### Error Handling & Resilience
 - **Model Fallback:** If a specific local model fails, the system must fallback to `llama3.2` (the default model).
 - **Async Concurrency:** Use `AbortController` for local LLM requests to ensure that if the Cloud Agent cancels a tool call, the local process is terminated immediately.
-- **Streaming:** Implement internal streaming for local responses to minimize "Time to First Token" (TTFT) in the IDE.
+- **Timeouts:** Set reasonable timeouts for local LLM calls (e.g., 60s) to prevent hanging.
 
 ---
 
 ## 6. Success Metrics for Demo
 - **Zero-Footprint Privacy:** Cloud Agent never sees raw API keys during the workflow.
 - **Cost Reduction:** Successful offloading of "trivial" tasks to `localhost`.
-- **Protocol Compliance:** Fully passes the `mcp-inspector` validation suite.
