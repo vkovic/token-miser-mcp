@@ -1,11 +1,13 @@
 # Technical Specification: TokenMiser (Hybrid Local-Cloud MCP)
 
-## 1. Project Overview
-**TokenMiser** is a Model Context Protocol (MCP) server built in TypeScript. It acts as a local-first architectural layer between High-Intelligence Cloud Models (Sonet, Opus, Haiku) and Local LLMs (via Ollama). Its primary purpose is to offload "utility tasks" locally to optimize token costs, reduce latency, and ensure data privacy by scrubbing sensitive information before it reaches the cloud.
+## Project Overview
+
+**TokenMiser** is a Model Context Protocol (MCP) server built in TypeScript. It acts as a local-first architectural layer between High-Intelligence Cloud Models (Sonet, Opus, Haiku) and Local LLMs (via Ollama). Its primary purpose is to offload "utility tasks" locally to optimize token costs and reduce latency.
 
 ---
 
-## 2. Technical Stack
+## Technical Stack
+
 - **Language:** TypeScript (Strict Mode)
 - **Runtime:** Node.js (v20+)
 - **Communication:** JSON-RPC 2.0 over Standard I/O (stdio)
@@ -15,99 +17,53 @@
 
 ---
 
-## 3. Core Architecture & Logic
+## Core Architecture & Logic
 
-### A. The "Privacy Shield" Filter
-A local pre-processing tool that identifies and redacts PII (Personally Identifiable Information) and Secrets.
-- **Input:** Raw code or text.
-- **Internal Logic:** Local LLM scans content to identify secrets and sensitive data (API keys, tokens, passwords, credentials, PII).
-- **Output:** Redacted string where sensitive data is replaced by placeholders like `[REDACTED_SECRET_n]`.
-- **Forward:** Forward redacted string to Claude Code
+### Execution Flow
+1. **Claude Code** invokes MCP tool with user request
+2. **TokenMiser** routes request:
+   - **Utility tasks** → Execute locally via Ollama → Return result to Claude
+   - **High Intelligence tasks** → Return routing decision; Claude handles with cloud model
+3. MCP server acts as transparent utility layer
 
-### B. The "Complexity Router"
-An evaluation tool that determines if a user request is "High Intelligence" (Cloud) or "Utility" (Local).
-- **Local Tasks:** RegEx generation, unit test boilerplate, docstring generation, JSON formatting, summarization.
-- **Cloud Tasks:** Architectural reasoning, multi-file refactoring, complex bug hunting.
+### Routing Criteria
 
-#### Routing Mechanism (Hybrid Approach)
-1. **Keyword Matching (Fast Path):** Scan task description for local-task phrases ("generate regex", "write docstring", "format JSON", "summarize"). High-confidence match → recommend local immediately.
-2. **Content Heuristics:** Analyze input size, file count, presence of architectural keywords ("refactor", "design", "architecture"). Small/simple inputs lean local.
-3. **LLM Fallback:** If rules are inconclusive, invoke local model to classify. Return recommendation with lower confidence score.
+**Utility Tasks (Local):**
+- Text formatting, transformation, simple parsing
+- Regex operations, string manipulation
+- Basic data extraction, counting, filtering
+- Simple validation, linting
+- Template filling
 
-### C. The "Context Refiner"
-Compresses large local files into semantic summaries to fit within the Cloud Agent's context window more efficiently.
-- **Strategy:** LLM-based summarization via local model.
-- **Use Case:** Before sending large codebases or documentation to cloud, compress to essential structure and semantics.
+**High Intelligence Tasks (Cloud):**
+- Complex reasoning, architectural decisions
+- Creative work, nuanced analysis
+- Multi-step problem solving
+- Code generation with context awareness
+
+### Configuration
+- **Ollama Model:** qwen2.5-coder (fast, efficient for utility tasks)
+- **Ollama Endpoint:** `http://localhost:11434`
+- **Fallback:** If Ollama unavailable → route to cloud
 
 ---
 
-## 4. MCP Tool Definitions (Zod Schemas)
+## MCP Tool Definitions (Zod Schemas)
 
 ### `tool: complexity_route`
-Evaluates task complexity and recommends local vs cloud execution.
-```typescript
-const ComplexityRouteSchema = z.object({
-  task_description: z.string().describe("What the user wants to accomplish"),
-  input_preview: z.string().optional().describe("First ~500 chars of input for heuristic analysis")
-});
+Evaluates task complexity and returns routing decision.
+- **Input:** `{ task: string }`
+- **Output:** `{ route: "local" | "cloud", reason: string }`
 
-// Response type
-type ComplexityRouteResponse = {
-  recommendation: "local" | "cloud";
-  confidence: number;  // 0.0 - 1.0
-  reasoning: string;   // Explanation for the routing decision
-};
-```
-
-### `tool: local_utility_exec`
-Executes low-level coding tasks locally to save cloud tokens.
-```typescript
-const LocalUtilitySchema = z.object({
-  task: z.string().describe("The specific micro-task to perform"),
-  input_data: z.string().describe("The code or text to process"),
-  model_preference: z.enum(["llama3.2", "codellama", "mistral"]).default("llama3.2")
-});
-```
-
-### `tool: privacy_scrub`
-The security gatekeeper for cloud-bound data.
-```typescript
-const PrivacyScrubSchema = z.object({
-  content: z.string().describe("Text to be scrubbed before cloud transmission"),
-  aggressive_mode: z.boolean().default(false).describe("Whether to flag ambiguous patterns")
-});
-```
-
-**Mode behavior:**
-- **Normal mode:** LLM redacts high-confidence secrets (API keys, tokens, passwords, credentials, emails).
-- **Aggressive mode:** LLM also considers ambiguous patterns (UUIDs, hashes, internal URLs, encoded strings).
-
-### `tool: context_refine`
-Compresses large content into semantic summaries for efficient cloud context usage.
-```typescript
-const ContextRefineSchema = z.object({
-  content: z.string().describe("The large text/code to compress"),
-  focus: z.string().optional().describe("What aspects to prioritize in the summary (e.g., 'API signatures', 'data flow')"),
-  model_preference: z.enum(["llama3.2", "codellama", "mistral"]).default("llama3.2")
-});
-
-// Returns: string (the semantic summary)
-```
+### `tool: execute_utility`
+Executes utility task locally via Ollama.
+- **Input:** `{ task: string, context?: string }`
+- **Output:** `{ result: string }`
 
 ---
 
-## 5. Implementation Requirements (macOS)
-
-### Environmental Configuration
-- **Ollama Check:** Server must verify Ollama is running and required models are pulled before initializing the MCP handshake.
-
-### Error Handling & Resilience
-- **Model Fallback:** If a specific local model fails, the system must fallback to `llama3.2` (the default model).
-- **Async Concurrency:** Use `AbortController` for local LLM requests to ensure that if the Cloud Agent cancels a tool call, the local process is terminated immediately.
-- **Timeouts:** Set reasonable timeouts for local LLM calls (e.g., 60s) to prevent hanging.
-
----
-
-## 6. Success Metrics for Demo
-- **Zero-Footprint Privacy:** Cloud Agent never sees raw API keys during the workflow.
-- **Cost Reduction:** Successful offloading of "trivial" tasks to local model processing.
+## Success Metrics
+- **Cost Reduction:** >30% token savings on eligible workloads
+- **Latency Improvement:** <500ms for local utility tasks
+- **Routing Accuracy:** >90% correct local/cloud decisions
+- **Local Success Rate:** >95% successful local task completions
