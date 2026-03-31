@@ -1,1 +1,1 @@
-TODO
+@.work/specs.md

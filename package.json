@@ -1,0 +1,27 @@
+{
+  "name": "token-miser-mcp",
+  "version": "1.0.0",
+  "description": "TokenMiser MCP - Hybrid Local-Cloud Model Context Protocol Server",
+  "type": "module",
+  "main": "dist/index.js",
+  "bin": {
+    "token-miser-mcp": "dist/index.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "watch": "tsc --watch",
+    "prepare": "npm run build"
+  },
+  "keywords": ["mcp", "ollama", "llm", "token-optimization"],
+  "author": "",
+  "license": "ISC",
+  "packageManager": "pnpm@10.23.0",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.29.0",
+    "zod": "^4.3.6"
+  },
+  "devDependencies": {
+    "@types/node": "^25.5.0",
+    "typescript": "^6.0.2"
+  }
+}
