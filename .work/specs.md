@@ -1,17 +1,17 @@
 # Technical Specification: TokenMiser (Hybrid Local-Cloud MCP)
 
 ## 1. Project Overview
-**TokenMiser** is a Model Context Protocol (MCP) server built in TypeScript. It acts as a local-first architectural layer between High-Intelligence Cloud Models (e.g., Claude 3.5, GPT-4o) and Local LLMs (via Ollama). Its primary purpose is to offload "utility tasks" locally to optimize token costs, reduce latency, and ensure data privacy by scrubbing sensitive information before it reaches the cloud.
+**TokenMiser** is a Model Context Protocol (MCP) server built in TypeScript. It acts as a local-first architectural layer between High-Intelligence Cloud Models (Sonet, Opus, Haiku) and Local LLMs (via Ollama). Its primary purpose is to offload "utility tasks" locally to optimize token costs, reduce latency, and ensure data privacy by scrubbing sensitive information before it reaches the cloud.
 
 ---
 
 ## 2. Technical Stack
 - **Language:** TypeScript (Strict Mode)
-- **Runtime:** Node.js (v20+) on macOS
+- **Runtime:** Node.js (v20+)
 - **Communication:** JSON-RPC 2.0 over Standard I/O (stdio)
 - **Schema Validation:** Zod
 - **Local Inference:** Ollama API (`http://localhost:11434`)
-- **Primary Host Target:** Claude Desktop / Cursor
+- **Primary Host Target:** Claude Code
 
 ---
 
@@ -20,10 +20,9 @@
 ### A. The "Privacy Shield" Filter
 A local pre-processing tool that identifies and redacts PII (Personally Identifiable Information) and Secrets.
 - **Input:** Raw code or text.
-- **Internal Logic (Two-Phase):**
-  1. **Regex Pre-scan:** Pattern-based detection for known formats (AWS keys, JWTs, GitHub tokens, emails, IPs, credit cards).
-  2. **LLM Fuzzy Scan:** Local model identifies context-dependent secrets the regex missed (custom API keys, hardcoded passwords in variable assignments).
+- **Internal Logic:** Local LLM scans content to identify secrets and sensitive data (API keys, tokens, passwords, credentials, PII).
 - **Output:** Redacted string where sensitive data is replaced by placeholders like `[REDACTED_SECRET_n]`.
+- **Forward:** Forward redacted string to Claude Code
 
 ### B. The "Complexity Router"
 An evaluation tool that determines if a user request is "High Intelligence" (Cloud) or "Utility" (Local).
@@ -80,11 +79,8 @@ const PrivacyScrubSchema = z.object({
 ```
 
 **Mode behavior:**
-- **Normal mode:** Redacts definite secrets (API keys, JWTs, emails, IPs, credit cards).
-- **Aggressive mode:** Also redacts ambiguous patterns:
-  - UUIDs and hashes (MD5, SHA)
-  - Internal IPs/URLs (10.x, 192.168.x, localhost, internal domains)
-  - Base64-encoded strings
+- **Normal mode:** LLM redacts high-confidence secrets (API keys, tokens, passwords, credentials, emails).
+- **Aggressive mode:** LLM also considers ambiguous patterns (UUIDs, hashes, internal URLs, encoded strings).
 
 ### `tool: context_refine`
 Compresses large content into semantic summaries for efficient cloud context usage.
@@ -104,7 +100,6 @@ const ContextRefineSchema = z.object({
 
 ### Environmental Configuration
 - **Ollama Check:** Server must verify Ollama is running and required models are pulled before initializing the MCP handshake.
-- **Pathing:** MCP config must be compatible with `~/Library/Application Support/Claude/claude_desktop_config.json`.
 
 ### Error Handling & Resilience
 - **Model Fallback:** If a specific local model fails, the system must fallback to `llama3.2` (the default model).
@@ -115,4 +110,4 @@ const ContextRefineSchema = z.object({
 
 ## 6. Success Metrics for Demo
 - **Zero-Footprint Privacy:** Cloud Agent never sees raw API keys during the workflow.
-- **Cost Reduction:** Successful offloading of "trivial" tasks to `localhost`.
+- **Cost Reduction:** Successful offloading of "trivial" tasks to local model processing.
